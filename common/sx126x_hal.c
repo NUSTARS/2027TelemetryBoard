@@ -144,3 +144,34 @@ sx126x_hal_status_t sx126x_hal_wakeup( const void* context ) {
     if (st != HAL_OK) return SX126X_HAL_STATUS_ERROR;
     return wait_busy(c);
 }
+
+
+
+/* STM32 SPI Blocking Mode HAL Functions
+
+//three functions in total
+
+HAL_SPI_Transmit(SPI_HandleTypeDef * hspi, uint8_t * pData, uint16_t Size, uint32_t Timeout);
+
+HAL_SPI_Receive(SPI_HandleTypeDef * hspi, uint8_t * pData, uint16_t Size, uint32_t Timeout);
+
+HAL_SPI_TransmitReceive(SPI_HandleTypeDef * hspi, uint8_t * pTxData, uint8_t * pRxData, uint16_t Size, uint32_t Timeout);
+
+//has following return type
+
+typedef enum {
+    HAL_OK      = 0x00U,
+    HAL_ERROR   = 0x01U,
+    HAL_BUSY    = 0x02U,
+    HAL_TIMEOUT = 0x03U
+} HAL_StatusTypeDef;
+
+*/
+
+/*
+typedef enum sx126x_hal_status_e
+{
+    SX126X_HAL_STATUS_OK    = 0,
+    SX126X_HAL_STATUS_ERROR = 3,
+} sx126x_hal_status_t;
+*/
