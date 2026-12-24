@@ -56,7 +56,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     ${REPO_ROOT}/drivers/sx126x
-    ${REPOT_ROOT}/common
+    ${REPO_ROOT}/common
 )
 
 # Add project symbols (macros)

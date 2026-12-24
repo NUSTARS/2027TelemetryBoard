@@ -47,7 +47,15 @@
 SPI_HandleTypeDef hspi1;
 
 /* USER CODE BEGIN PV */
-
+sx126x_ctx_t context = {
+  .spi = &hspi1,
+  .nss_port = RF_NSS_GPIO_Port,
+  .nss_pin = RF_NSS_Pin,
+  .busy_port = RF_BUSY_GPIO_Port,
+  .busy_pin = RF_BUSY_Pin,
+  .reset_port = RF_RESET_GPIO_Port,
+  .reset_pin = RF_RESET_Pin,
+};
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -68,6 +76,13 @@ int _write(int file, char *ptr, int len)
     }
     return len;
 }
+
+typedef enum {
+  RECEIVING = 0,
+  TRANSMITTING,
+} transceiver_mode_t;
+
+transceiver_mode_t t = 1;
 /* USER CODE END 0 */
 
 /**
@@ -112,14 +127,19 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    if (t == TRANSMITTING) {
+          //HAL_Delay(500);
+      printf("hello %lu\r\n", HAL_GetTick());
 
-    // test that code is flashing properly!
-    if (HAL_GetTick() - last >= 500) {
-      HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
-      last += 500;
     }
-    //HAL_Delay(500);
-    printf("hello %lu\r\n", HAL_GetTick());
+
+    else if (t == RECEIVING) {
+      // test that code is flashing properly!
+      if (HAL_GetTick() - last >= 500) {
+        HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
+        last += 500;
+      }
+    }
     
   }
   /* USER CODE END 3 */
