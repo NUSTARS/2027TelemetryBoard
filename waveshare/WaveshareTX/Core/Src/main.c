@@ -82,7 +82,17 @@ typedef enum {
   TRANSMITTING,
 } transceiver_mode_t;
 
-transceiver_mode_t t = 1;
+transceiver_mode_t t = TRANSMITTING;
+static int wait_busy(const sx126x_ctx_t *c)
+{
+    uint32_t t0 = HAL_GetTick();
+    while (HAL_GPIO_ReadPin(c->busy_port, c->busy_pin) == GPIO_PIN_SET) {
+        if (HAL_GetTick() - t0 > 100) { printf("BUSY timeout\r\n"); return -1; }
+    }
+    return 0;
+}
+static inline void nss_low(const sx126x_ctx_t* c)  { HAL_GPIO_WritePin(c->nss_port, c->nss_pin, GPIO_PIN_RESET); }
+static inline void nss_high(const sx126x_ctx_t* c) { HAL_GPIO_WritePin(c->nss_port, c->nss_pin, GPIO_PIN_SET); }
 /* USER CODE END 0 */
 
 /**
@@ -118,6 +128,11 @@ int main(void)
   MX_USB_DEVICE_Init();
   /* USER CODE BEGIN 2 */
   uint32_t last = HAL_GetTick();
+  // if (t == RECEIVING) {
+  //   SetRx()
+  // }
+  const sx126x_ctx_t* c = &context;
+  HAL_Delay(2000);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -127,20 +142,93 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    if (t == TRANSMITTING) {
-          //HAL_Delay(500);
-      printf("hello %lu\r\n", HAL_GetTick());
+    // if (t == TRANSMITTING) {
+    //   printf("currently in transmitting mode %lu\r\n", HAL_GetTick());
+    //   HAL_SP
+    // }
 
+    // else if (t == RECEIVING) {
+    // }
+    if (HAL_GetTick() - last >= 500) {
+      HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
+      last += 500;
     }
 
-    else if (t == RECEIVING) {
-      // test that code is flashing properly!
-      if (HAL_GetTick() - last >= 500) {
-        HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
-        last += 500;
-      }
-    }
+    //validate SPI works by manually doing HAL_SPI
+
+    //reset chip
+    nss_high(c); // why this?
+    HAL_GPIO_WritePin(c->reset_port, c->reset_pin, GPIO_PIN_RESET);
+    HAL_Delay(2);   // datasheet: hold NRESET low > 100 us
+    HAL_GPIO_WritePin(c->reset_port, c->reset_pin, GPIO_PIN_SET);
+    HAL_Delay(5);   // let it boot; BUSY goes low when it reaches STDBY_RC
+
+    //read state
+    uint8_t op_code = 0xC0; //op code for read state
+    uint8_t TxData = 0x00; //send nothing
+    uint8_t RxData;
+
+    wait_busy(c);
+    nss_low(c);
+    HAL_SPI_Transmit(c->spi, &op_code, sizeof(op_code), 100);
+    HAL_SPI_TransmitReceive(c->spi, &TxData, &RxData, sizeof(TxData), 100);
+    nss_high(c);
     
+    //print state
+    printf("current status is: 0x%02X\r\n", RxData); 
+
+    //set sx1262 to lora and set frequency to 915 MHz
+    const uint8_t set_pkt_lora[] = {0x8A, 0x01};                    // LoRa
+    const uint8_t set_freq[]     = {0x86, 0x39, 0x30, 0x00, 0x00};  // 915 MHz: use your band
+    wait_busy(c); nss_low(c); HAL_SPI_Transmit(c->spi, set_pkt_lora, sizeof(set_pkt_lora), 100); nss_high(c);
+    wait_busy(c); nss_low(c); HAL_SPI_Transmit(c->spi, set_freq,     sizeof(set_freq),     100); nss_high(c);
+    
+    // set state to rx continous
+    op_code = 0x82;
+    uint8_t timeout_bytes[3]= {0xFF, 0xFF, 0xFF};
+    wait_busy(c);
+    nss_low(c);
+    HAL_SPI_Transmit(c->spi, &op_code, sizeof(op_code), 100);
+    HAL_SPI_Transmit(c->spi, timeout_bytes, sizeof(timeout_bytes), 100);
+    nss_high(c);
+
+    //read state
+    op_code = 0xC0; //op code for read state
+    TxData = 0x00; //send nothing
+    
+    wait_busy(c);
+    nss_low(c);
+    HAL_SPI_Transmit(c->spi, &op_code, sizeof(op_code), 100);
+    HAL_SPI_TransmitReceive(c->spi, &TxData, &RxData, sizeof(TxData), 100);
+    nss_high(c);
+
+    
+    //print state
+    printf("current status is: 0x%02X\r\n", RxData); 
+
+    // then reset chip again, then read state, should be back in standby
+    //reset chip
+    nss_high(c); // why this?
+    HAL_GPIO_WritePin(c->reset_port, c->reset_pin, GPIO_PIN_RESET);
+    HAL_Delay(2);   // datasheet: hold NRESET low > 100 us
+    HAL_GPIO_WritePin(c->reset_port, c->reset_pin, GPIO_PIN_SET);
+    HAL_Delay(5);   // let it boot; BUSY goes low when it reaches STDBY_RC
+
+    //read state
+    op_code = 0xC0; //op code for read state
+    TxData = 0x00; //send nothing
+    wait_busy(c);
+    nss_low(c);
+    HAL_SPI_Transmit(c->spi, &op_code, sizeof(op_code), 100);
+    HAL_SPI_TransmitReceive(c->spi, &TxData, &RxData, sizeof(TxData), 100);
+    nss_high(c);
+    
+    //print state
+    printf("current status is: 0x%02X\r\n", RxData); 
+
+    //delay main loop for 10 seconds for readability
+    HAL_Delay(10000);
+
   }
   /* USER CODE END 3 */
 }
