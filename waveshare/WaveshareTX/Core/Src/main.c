@@ -93,6 +93,20 @@ static int wait_busy(const sx126x_ctx_t *c)
 }
 static inline void nss_low(const sx126x_ctx_t* c)  { HAL_GPIO_WritePin(c->nss_port, c->nss_pin, GPIO_PIN_RESET); }
 static inline void nss_high(const sx126x_ctx_t* c) { HAL_GPIO_WritePin(c->nss_port, c->nss_pin, GPIO_PIN_SET); }
+
+/* Run after every reset: power the TCXO from DIO3, clear old errors, recalibrate */
+static void radio_setup_tcxo(const sx126x_ctx_t *c)
+{
+    const uint8_t set_tcxo[]     = {0x97, 0x02, 0x00, 0x01, 0x40};  // 1.8 V, 5 ms delay
+    const uint8_t clear_errors[] = {0x07, 0x00, 0x00};              // ClearDeviceErrors
+    const uint8_t calibrate[]    = {0x89, 0x7F};                    // Calibrate all blocks
+
+    wait_busy(c); nss_low(c); HAL_SPI_Transmit(c->spi, set_tcxo,     sizeof(set_tcxo),     100); nss_high(c);
+    wait_busy(c); nss_low(c); HAL_SPI_Transmit(c->spi, clear_errors, sizeof(clear_errors), 100); nss_high(c);
+    wait_busy(c); nss_low(c); HAL_SPI_Transmit(c->spi, calibrate,    sizeof(calibrate),    100); nss_high(c);
+    wait_busy(c);   // calibration keeps BUSY high for a few ms
+}
+
 /* USER CODE END 0 */
 
 /**
@@ -133,7 +147,9 @@ int main(void)
   // }
   const sx126x_ctx_t* c = &context;
   HAL_Delay(2000);
+
   /* USER CODE END 2 */
+
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
@@ -163,6 +179,9 @@ int main(void)
     HAL_GPIO_WritePin(c->reset_port, c->reset_pin, GPIO_PIN_SET);
     HAL_Delay(5);   // let it boot; BUSY goes low when it reaches STDBY_RC
 
+    //set up TCXO
+    radio_setup_tcxo(&context);
+
     //read state
     uint8_t op_code = 0xC0; //op code for read state
     uint8_t TxData = 0x00; //send nothing
@@ -176,6 +195,25 @@ int main(void)
     
     //print state
     printf("current status is: 0x%02X\r\n", RxData); 
+    // getting 0x2A which is 0010 1010 so stby_RC failure to execute
+    // after setting up TCXO, I'm getting 0x22 which is 0010 0010, meaning stby_RC 
+    
+    //check which error
+    op_code = 0x17; //op code for error checking
+    uint8_t tx[4] = {0x17, 0x00, 0x00, 0x00};
+    uint8_t rx[4] = {0};
+    wait_busy(c);
+    nss_low(c);
+    HAL_SPI_TransmitReceive(c->spi, tx, rx, sizeof(tx), 100);
+    nss_high(c);
+    printf("rx: %02X %02X %02X %02X\r\n", rx[0], rx[1], rx[2], rx[3]);
+    // getting AA AA 00 20
+    // 10101010 10101010 00000000 00100000
+    // same status of 2 (ignore reserved bits) failing because XOSC is not starting
+    // because DIO3 needs to be set to power on the TCXO
+    //after TCXO am getting A2 A2 00 00
+    // 10100010 10100010 0000 0000 no errors!
+
 
     //set sx1262 to lora and set frequency to 915 MHz
     const uint8_t set_pkt_lora[] = {0x8A, 0x01};                    // LoRa
@@ -205,6 +243,8 @@ int main(void)
     
     //print state
     printf("current status is: 0x%02X\r\n", RxData); 
+    // am getting 0x52 which is 0101 0010 meaning in rx and no packet yet
+    // great news!! 
 
     // then reset chip again, then read state, should be back in standby
     //reset chip
@@ -213,6 +253,9 @@ int main(void)
     HAL_Delay(2);   // datasheet: hold NRESET low > 100 us
     HAL_GPIO_WritePin(c->reset_port, c->reset_pin, GPIO_PIN_SET);
     HAL_Delay(5);   // let it boot; BUSY goes low when it reaches STDBY_RC
+
+    //set up TCXO
+    radio_setup_tcxo(&context);
 
     //read state
     op_code = 0xC0; //op code for read state
@@ -225,9 +268,10 @@ int main(void)
     
     //print state
     printf("current status is: 0x%02X\r\n", RxData); 
+    // is back to 0x22 so great news, SPI is working well.
 
     //delay main loop for 10 seconds for readability
-    HAL_Delay(10000);
+    HAL_Delay(1000);
 
   }
   /* USER CODE END 3 */
